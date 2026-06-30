@@ -1,19 +1,19 @@
 {
-  "name": "metro-coordinate-tool",
+  "name": "coordinate-tool",
   "version": "0.1.0",
-  "description": "Local-first metro map station coordinate extraction and template replacement tool.",
+  "description": "Local-first map station coordinate extraction and template replacement tool.",
   "private": true,
   "type": "module",
   "author": "hyb13579",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/hyb13579/metro-coordinate-tool.git"
+    "url": "git+ssh://git@github.com/hyb13579/coordinate-tool.git"
   },
   "bugs": {
-    "url": "https://github.com/hyb13579/metro-coordinate-tool/issues"
+    "url": "https://github.com/hyb13579/coordinate-tool/issues"
   },
-  "homepage": "https://github.com/hyb13579/metro-coordinate-tool#readme",
+  "homepage": "https://github.com/hyb13579/coordinate-tool#readme",
   "keywords": [
     "metro",
     "coordinate",

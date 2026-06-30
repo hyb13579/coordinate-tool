@@ -1,4 +1,4 @@
-# Metro Coordinate Tool
+# Coordinate Tool
 
 一个全本地运行的地铁线路图坐标提取工具。它可以上传线路图，识别站点圆心和 OCR 站名文字框，人工校准后导出坐标 JSON，并支持把坐标写回不同业务模板。
 
@@ -35,8 +35,8 @@
 ## Installation
 
 ```bash
-git clone git@github.com:hyb13579/metro-coordinate-tool.git
-cd metro-coordinate-tool
+git clone git@github.com:hyb13579/coordinate-tool.git
+cd coordinate-tool
 npm run setup
 ```
 
