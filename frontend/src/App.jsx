@@ -347,6 +347,27 @@ function templateItemLabel(item, sequenceIndex) {
   return `第 ${sequenceIndex + 1} 个坐标对象`;
 }
 
+function formatPreservedValue(value) {
+  if (typeof value === "string") return value;
+  const serialized = JSON.stringify(value);
+  return serialized === undefined ? String(value) : serialized;
+}
+
+function markIssueAsPreserved(issue, item, fields) {
+  if (!issue) return issue;
+  const originalValues = fields
+    .filter(({ tokens }) => hasDataPath(item, tokens))
+    .map(({ label, tokens }) => `${label}=${formatPreservedValue(getDataPath(item, tokens))}`);
+  const originalText = originalValues.length ? `（${originalValues.join("，")}）` : "";
+
+  return {
+    ...issue,
+    preserved: true,
+    originalValues,
+    message: `${issue.message}；未执行替换，原数据已保留${originalText}`,
+  };
+}
+
 function makeStationLookup(stations) {
   const byCode = new Map();
   const byId = new Map();
@@ -438,7 +459,7 @@ function findStationForTemplate(item, lookup, sequenceIndex, path, options = {})
     }
   }
 
-  if (allowIdFallback && id) {
+  if (allowIdFallback && id && !rawName && !code) {
     const idMatch = matchUnique(lookup.byId.get(id), (matches) => ({
       type: "ambiguous",
       severity: "error",
@@ -449,15 +470,7 @@ function findStationForTemplate(item, lookup, sequenceIndex, path, options = {})
     if (idMatch.station) {
       return {
         station: idMatch.station,
-        issue: rawName || code
-          ? {
-              type: "id-fallback",
-              severity: "warning",
-              path,
-              label,
-              message: `模板 ${label} 未按站名匹配，已退回按 Id 匹配到 ${stationLabel(idMatch.station)}`,
-            }
-          : null,
+        issue: null,
       };
     }
     if (idMatch.issue) return idMatch;
@@ -492,6 +505,7 @@ function findStationForTemplate(item, lookup, sequenceIndex, path, options = {})
 function replaceCoordinateFields(template, stations) {
   const lookup = makeStationLookup(stations);
   const coordinateKeys = ["MapX", "MapY", "ShowX", "ShowY"];
+  const preservedFields = coordinateKeys.map((key) => ({ label: key, tokens: [key] }));
   let sequenceIndex = 0;
   let replaced = 0;
   const issues = [];
@@ -504,7 +518,7 @@ function replaceCoordinateFields(template, stations) {
     if (hasCoordinateFields) {
       const { station, issue } = findStationForTemplate(node, lookup, sequenceIndex, path);
       sequenceIndex += 1;
-      if (issue) issues.push(issue);
+      if (issue) issues.push(station ? issue : markIssueAsPreserved(issue, node, preservedFields));
       if (station) {
         replaced += 1;
         return {
@@ -527,6 +541,10 @@ function replaceCustomerStationPoints(items, stations, imageSize) {
   const lookup = makeStationLookup(stations);
   const issues = [];
   let replaced = 0;
+  const preservedFields = [
+    { label: "fpoint", tokens: ["fpoint"] },
+    { label: "ppoint", tokens: ["ppoint"] },
+  ];
 
   const data = items.map((item, index) => {
     const { station, issue } = findStationForTemplate(item, lookup, index, `$[${index}]`, {
@@ -534,7 +552,7 @@ function replaceCustomerStationPoints(items, stations, imageSize) {
       allowIdFallback: false,
       allowIndexFallback: false,
     });
-    if (issue) issues.push(issue);
+    if (issue) issues.push(station ? issue : markIssueAsPreserved(issue, item, preservedFields));
     if (!station) return item;
 
     replaced += 1;
@@ -598,7 +616,13 @@ function replaceOfficialStationLocations(items, stations, imageSize) {
 
   const data = items.map((item, index) => {
     const { station, issue } = findStationForOfficialTemplate(item, lookup, `$[${index}]`, index);
-    if (issue) issues.push(issue);
+    if (issue) {
+      issues.push(
+        station
+          ? issue
+          : markIssueAsPreserved(issue, item, [{ label: "Location", tokens: ["Location"] }]),
+      );
+    }
     if (!station) return item;
 
     replaced += 1;
@@ -919,7 +943,17 @@ function replaceUnifiedTemplate(detected, rows, stations, imageSize) {
 
     targets.forEach((target) => {
       const { station, issue } = matchUnifiedStation(target.item, lookup, target.index, target.path, detected.format);
-      if (issue) issues.push(issue);
+      if (issue) {
+        issues.push(
+          station
+            ? issue
+            : markIssueAsPreserved(
+                issue,
+                target.item,
+                rules.map((rule) => ({ label: rule.path, tokens: rule.tokens })),
+              ),
+        );
+      }
       if (!station) return;
       replaced += 1;
       rules.forEach((rule) => {
@@ -938,7 +972,17 @@ function replaceUnifiedTemplate(detected, rows, stations, imageSize) {
 
   targets.forEach((target) => {
     const { station, issue } = matchUnifiedStation(target.item, lookup, target.index, target.path, detected.format);
-    if (issue) issues.push(issue);
+    if (issue) {
+      issues.push(
+        station
+          ? issue
+          : markIssueAsPreserved(
+              issue,
+              target.item,
+              rules.map((rule) => ({ label: rule.path, tokens: rule.tokens })),
+            ),
+      );
+    }
     if (!station) return;
     replaced += 1;
     rules.forEach((rule) => {
@@ -1508,9 +1552,12 @@ export default function App() {
           const outputName = file.name.replace(/\.json$/i, "") || "template";
           downloadJsonFile(data, `${outputName}_with_coordinates.json`);
           setMatchIssues(issues);
+          const preservedCount = issues.filter((issue) => issue.preserved).length;
           setStatus(
-            issues.length
-              ? `模板已替换坐标：${replaced} 个站点；发现 ${issues.length} 个匹配提示，请检查右侧列表`
+            preservedCount
+              ? `模板已替换坐标：${replaced} 个站点；${preservedCount} 个点未替换，原数据已保留，请检查右侧列表`
+              : issues.length
+                ? `模板已替换坐标：${replaced} 个站点；发现 ${issues.length} 个匹配提示，请检查右侧列表`
               : `模板已替换坐标：${replaced} 个站点；其它字段已保留`,
           );
         } catch (error) {
@@ -1545,9 +1592,12 @@ export default function App() {
             output.extension === "js" ? "application/javascript;charset=utf-8" : "application/json;charset=utf-8",
           );
           setMatchIssues(issues);
+          const preservedCount = issues.filter((issue) => issue.preserved).length;
           setStatus(
-            issues.length
-              ? `客服模板已替换：${replaced} 个站点；发现 ${issues.length} 个匹配提示，请检查右侧列表`
+            preservedCount
+              ? `客服模板已替换：${replaced} 个站点；${preservedCount} 个点未替换，原数据已保留，请检查右侧列表`
+              : issues.length
+                ? `客服模板已替换：${replaced} 个站点；发现 ${issues.length} 个匹配提示，请检查右侧列表`
               : `客服模板已替换：${replaced} 个站点；已生成 fpoint/ppoint 坐标`,
           );
         } catch (error) {
@@ -1578,9 +1628,12 @@ export default function App() {
           const outputName = file.name.replace(/\.(json|txt)$/i, "") || "official_station_list";
           downloadTextFile(output, `${outputName}_official_locations.json`, "application/json;charset=utf-8");
           setMatchIssues(issues);
+          const preservedCount = issues.filter((issue) => issue.preserved).length;
           setStatus(
-            issues.length
-              ? `公众号模板已替换：${replaced} 个站点；发现 ${issues.length} 个匹配提示，请检查右侧列表`
+            preservedCount
+              ? `公众号模板已替换：${replaced} 个站点；${preservedCount} 个点未替换，原数据已保留，请检查右侧列表`
+              : issues.length
+                ? `公众号模板已替换：${replaced} 个站点；发现 ${issues.length} 个匹配提示，请检查右侧列表`
               : `公众号模板已替换：${replaced} 个站点；已生成 Location 坐标`,
           );
         } catch (error) {
@@ -1697,9 +1750,12 @@ export default function App() {
     });
     setUnifiedImport(null);
     setMatchIssues(result.issues);
+    const preservedCount = result.issues.filter((issue) => issue.preserved).length;
     setStatus(
-      result.issues.length
-        ? `统一模板已替换：${result.replaced} 个站点；发现 ${result.issues.length} 个匹配提示`
+      preservedCount
+        ? `统一模板已替换：${result.replaced} 个站点；${preservedCount} 个点未替换，原数据已保留`
+        : result.issues.length
+          ? `统一模板已替换：${result.replaced} 个站点；发现 ${result.issues.length} 个匹配提示`
         : `统一模板已替换：${result.replaced} 个站点，请预览后下载`,
     );
   }, [imageSize, stations, unifiedImport]);
@@ -2242,6 +2298,31 @@ export default function App() {
             <div className="preview-summary">
               <span>{unifiedFormatLabel(unifiedPreview.format)}</span>
               <span>{unifiedPreview.issues.length ? `${unifiedPreview.issues.length} 个匹配提示` : "没有匹配提示"}</span>
+            </div>
+            <div
+              className={`preview-preserved${
+                unifiedPreview.issues.some((issue) => issue.preserved) ? " warning" : " success"
+              }`}
+            >
+              {unifiedPreview.issues.some((issue) => issue.preserved) ? (
+                <>
+                  <strong>
+                    未替换并保留原数据（{unifiedPreview.issues.filter((issue) => issue.preserved).length}）
+                  </strong>
+                  <div>
+                    {unifiedPreview.issues
+                      .filter((issue) => issue.preserved)
+                      .map((issue, index) => (
+                        <span key={`${issue.path}-${index}`}>
+                          <em>{issue.path}</em>
+                          {issue.label}：{issue.message}
+                        </span>
+                      ))}
+                  </div>
+                </>
+              ) : (
+                <strong>全部点均已找到替换数据</strong>
+              )}
             </div>
             <pre className="preview-output">{unifiedPreview.previewText}</pre>
             <div className="preview-actions">

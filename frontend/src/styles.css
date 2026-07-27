@@ -871,7 +871,7 @@ tbody tr.active-row {
 }
 
 .preview-modal {
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   width: min(1040px, calc(100vw - 48px));
 }
 
@@ -885,6 +885,49 @@ tbody tr.active-row {
   border-bottom: 1px solid var(--border);
   font-size: 12px;
   font-weight: 650;
+}
+
+.preview-preserved {
+  display: grid;
+  gap: 7px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.preview-preserved.success {
+  color: #176b4d;
+  background: #f0faf5;
+}
+
+.preview-preserved.warning {
+  color: #8a1f17;
+  background: #fff5f5;
+}
+
+.preview-preserved > div {
+  display: grid;
+  gap: 5px;
+  max-height: 150px;
+  overflow: auto;
+}
+
+.preview-preserved span {
+  display: grid;
+  grid-template-columns: minmax(90px, auto) minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 8px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid #ffd3d0;
+  border-radius: 6px;
+  line-height: 1.4;
+}
+
+.preview-preserved em {
+  color: var(--muted);
+  font-style: normal;
+  white-space: nowrap;
 }
 
 .spin {
